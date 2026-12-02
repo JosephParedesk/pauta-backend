@@ -1,0 +1,7 @@
+target/
+*.log
+.idea/
+*.iml
+application-local.properties
+# Pesos del modelo: se bajan con bajar-modelo.sh, no se versionan.
+modelo/
