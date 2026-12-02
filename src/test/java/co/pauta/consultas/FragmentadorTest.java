@@ -50,4 +50,35 @@ class FragmentadorTest {
             assertThat(fr.texto()).endsWith(".");
         });
     }
+
+    @Test
+    void crlfSeParteComoLf() {
+        String p = "x".repeat(700);
+        List<Fragmento> lf = Fragmentador.partir(art(p + "\n\n" + p + "\n\n" + p));
+        List<Fragmento> crlf = Fragmentador.partir(art(p + "\r\n\r\n" + p + "\r\n \t\r\n" + p));
+        assertThat(crlf).hasSize(3);
+        assertThat(crlf).extracting(Fragmento::texto).isEqualTo(lf.stream().map(Fragmento::texto).toList());
+    }
+
+    @Test
+    void exactamente1200UnSoloFragmento() {
+        List<Fragmento> f = Fragmentador.partir(art("y".repeat(1200 - ENC.length())));
+        assertThat(f).hasSize(1);
+        assertThat(f.get(0).texto()).hasSize(1200);
+    }
+
+    @Test
+    void gigantesSinPuntoNoPierdeContenido() {
+        String t = "z".repeat(3000);
+        List<Fragmento> f = Fragmentador.partir(art(t));
+        assertThat(f).allSatisfy(fr -> assertThat(fr.texto().length()).isLessThanOrEqualTo(1200));
+        String junto = f.stream().map(fr -> fr.texto().substring(ENC.length())).reduce("", String::concat);
+        assertThat(junto).isEqualTo(t);
+    }
+
+    @Test
+    void encabezadoSinEspacioLanza() {
+        Articulo a = new Articulo("n-1", Coleccion.NORMAS, "N".repeat(1300), "1", "T", null, "t", null, true);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> Fragmentador.partir(a));
+    }
 }

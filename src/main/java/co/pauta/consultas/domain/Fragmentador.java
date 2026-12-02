@@ -18,8 +18,11 @@ public final class Fragmentador {
             partes.add(enc + a.texto());
         } else {
             int cupo = MAX - enc.length();
+            if (cupo <= 0) {
+                throw new IllegalArgumentException("El encabezado no deja espacio: " + a.id());
+            }
             StringBuilder actual = new StringBuilder();
-            for (String p : a.texto().split("\n\s*\n")) {
+            for (String p : a.texto().split("\\R\\s*\\R")) {
                 for (String trozo : cortar(p, cupo)) {
                     if (actual.length() > 0 && actual.length() + 2 + trozo.length() > cupo) {
                         partes.add(enc + actual);
