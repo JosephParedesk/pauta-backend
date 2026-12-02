@@ -64,7 +64,7 @@ public class PautaConfig {
                 }
             };
         }
-        return new RedactorClaude(AnthropicOkHttpClient.fromEnv(), modelo);
+        return new RedactorClaude(AnthropicOkHttpClient.builder().apiKey(clave).build(), modelo);
     }
 
     @Bean

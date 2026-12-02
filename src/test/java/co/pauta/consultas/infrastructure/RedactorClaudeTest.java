@@ -5,6 +5,11 @@ import co.pauta.consultas.application.Trozo;
 import co.pauta.consultas.domain.Articulo;
 import co.pauta.consultas.domain.Coleccion;
 import co.pauta.consultas.domain.Fragmento;
+import com.anthropic.core.JsonValue;
+import com.anthropic.core.http.Headers;
+import com.anthropic.errors.AnthropicInvalidDataException;
+import com.anthropic.errors.AnthropicRetryableException;
+import com.anthropic.errors.SseException;
 import com.anthropic.models.messages.CitationsSearchResultLocation;
 import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.MessageCreateParams;
@@ -18,7 +23,9 @@ import com.anthropic.models.messages.StopReason;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
@@ -99,6 +106,54 @@ class RedactorClaudeTest {
             throw corte;
         })).isSameAs(corte);
         assertThat(vistos).hasSize(1);
+    }
+
+    @Test
+    void errorAMitadDelStreamEsReintentable() {
+        // Así llega un overloaded_error cuando el stream ya empezó: SseException con estado HTTP 200.
+        SseException sse = SseException.builder().statusCode(200).headers(Headers.builder().build())
+                .body(JsonValue.from(Map.of("type", "error",
+                        "error", Map.of("type", "overloaded_error", "message", "Overloaded"))))
+                .build();
+        List<Trozo> vistos = new ArrayList<>();
+        Iterable<RawMessageStreamEvent> eventos = () -> new Iterator<>() {
+            boolean primero = true;
+
+            @Override
+            public boolean hasNext() {
+                return true;
+            }
+
+            @Override
+            public RawMessageStreamEvent next() {
+                if (primero) {
+                    primero = false;
+                    return delta(RawContentBlockDelta.ofText("Hola"));
+                }
+                throw sse;
+            }
+        };
+
+        assertThatThrownBy(() -> RedactorClaude.conErroresTraducidos(() -> RedactorClaude.convertir(eventos, vistos::add)))
+                .isInstanceOfSatisfying(RedaccionFallida.class, e -> assertThat(e.reintentable()).isTrue());
+        assertThat(vistos).containsExactly(new Trozo.Texto("Hola"));
+    }
+
+    @Test
+    void otrosErroresDelSdkTambienSeTraducen() {
+        assertThatThrownBy(() -> RedactorClaude.conErroresTraducidos(() -> {
+            throw new AnthropicInvalidDataException("json raro", null);
+        })).isInstanceOfSatisfying(RedaccionFallida.class, e -> assertThat(e.reintentable()).isFalse());
+        assertThatThrownBy(() -> RedactorClaude.conErroresTraducidos(() -> {
+            throw new AnthropicRetryableException("reintentos agotados", null);
+        })).isInstanceOfSatisfying(RedaccionFallida.class, e -> assertThat(e.reintentable()).isTrue());
+    }
+
+    @Test
+    void sinLlaveElRedactorNoEstaDisponible() {
+        assertThat(new PautaConfig().redactor("claude-opus-5-5", "").disponible()).isFalse();
+        assertThatThrownBy(() -> new PautaConfig().redactor("claude-opus-5-5", " ").redactar("p", List.of(), t -> { }))
+                .isInstanceOf(RedaccionFallida.class);
     }
 
     static RawMessageStreamEvent delta(RawContentBlockDelta d) {

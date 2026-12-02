@@ -8,8 +8,12 @@ import co.pauta.consultas.domain.Coleccion;
 import co.pauta.consultas.domain.Fragmento;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.http.StreamResponse;
+import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.AnthropicRetryableException;
 import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.errors.SseException;
+import com.anthropic.models.ErrorType;
 import com.anthropic.models.messages.CitationsConfigParam;
 import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.MessageCreateParams;
@@ -23,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -56,19 +61,40 @@ public class RedactorClaude implements Redactor {
 
     @Override
     public void redactar(String pregunta, List<Fragmento> fuentes, Consumer<Trozo> salida) {
-        try (StreamResponse<RawMessageStreamEvent> eventos = cliente.messages().createStreaming(parametros(pregunta, fuentes))) {
-            convertir(eventos, salida);
+        conErroresTraducidos(() -> {
+            try (StreamResponse<RawMessageStreamEvent> eventos = cliente.messages().createStreaming(parametros(pregunta, fuentes))) {
+                convertir(eventos, salida);
+            }
+        });
+    }
+
+    /**
+     * Convierte cualquier error del SDK en {@link RedaccionFallida}. Lo demás (por ejemplo, lo que lance la salida)
+     * pasa sin cambios.
+     */
+    static void conErroresTraducidos(Runnable llamada) {
+        try {
+            llamada.run();
         } catch (AnthropicServiceException e) {
-            log.warn("La API de Claude respondió {}: {}", e.statusCode(), e.getMessage());
-            boolean reintentable = e.statusCode() == 429 || e.statusCode() >= 500;
+            // Un error a mitad del stream llega como SseException con estado 200: el tipo de error es lo que cuenta.
+            log.warn("La API de Claude respondió {} ({}): {}", e.statusCode(),
+                    e.errorType().map(ErrorType::asString).orElse("?"), e.getMessage());
+            boolean reintentable = e.statusCode() == 429 || e.statusCode() >= 500
+                    || e.errorType().map(TIPOS_REINTENTABLES::contains).orElse(e instanceof SseException);
             throw new RedaccionFallida(reintentable
                     ? "El servicio de IA está ocupado. Intenta de nuevo en un momento."
                     : "La IA no pudo procesar esta pregunta.", reintentable);
-        } catch (AnthropicIoException e) {
+        } catch (AnthropicIoException | AnthropicRetryableException e) {
             log.warn("Sin conexión con la API de Claude: {}", e.getMessage());
             throw new RedaccionFallida("No hay conexión con el servicio de IA. Intenta de nuevo en un momento.", true);
+        } catch (AnthropicException e) {
+            log.warn("Error del SDK de Claude: {}", e.toString());
+            throw new RedaccionFallida("La IA devolvió una respuesta que no se pudo leer.", false);
         }
     }
+
+    private static final Set<ErrorType> TIPOS_REINTENTABLES = Set.of(
+            ErrorType.OVERLOADED_ERROR, ErrorType.API_ERROR, ErrorType.RATE_LIMIT_ERROR, ErrorType.TIMEOUT_ERROR);
 
     MessageCreateParams parametros(String pregunta, List<Fragmento> fuentes) {
         List<ContentBlockParam> bloques = new ArrayList<>();
