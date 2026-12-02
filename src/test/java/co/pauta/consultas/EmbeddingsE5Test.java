@@ -15,7 +15,7 @@ class EmbeddingsE5Test {
     static EmbeddingsE5 embeddings;
 
     @BeforeAll
-    static void cargar() {
+    static void cargar() throws Exception {
         Path dir = Path.of(System.getProperty("pauta.modelo-dir", "modelo"));
         if (!Files.exists(dir.resolve("model_quantized.onnx"))) {
             throw new IllegalStateException("Falta el modelo en " + dir.toAbsolutePath() + ": corre `bash bajar-modelo.sh`");
