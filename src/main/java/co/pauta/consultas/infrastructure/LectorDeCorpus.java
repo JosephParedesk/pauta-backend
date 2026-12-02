@@ -55,14 +55,14 @@ public class LectorDeCorpus implements Corpus {
         return articulos;
     }
 
-    /** SHA-256 de la ruta y el contenido de cada archivo, en orden de ruta. */
+    /** SHA-256 de la ruta y el contenido de cada archivo, en orden de ruta. Ignora CRLF/LF: Git en Windows cambia los fines de línea. */
     @Override
     public String huella() {
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             for (Documento documento : documentos()) {
                 sha.update(documento.ruta().getBytes(StandardCharsets.UTF_8));
-                sha.update(documento.contenido());
+                sha.update(texto(documento).getBytes(StandardCharsets.UTF_8));
             }
             return HexFormat.of().formatHex(sha.digest());
         } catch (NoSuchAlgorithmException e) {
@@ -90,8 +90,7 @@ public class LectorDeCorpus implements Corpus {
     }
 
     private static List<Articulo> articulos(Documento documento) {
-        String[] bloques = new String(documento.contenido(), StandardCharsets.UTF_8)
-                .replace("\r\n", "\n").split("(?m)^## ");
+        String[] bloques = texto(documento).split("(?m)^## ");
         Map<String, String> cabecera = campos(bloques[0].lines().toList(), documento.ruta());
         String norma = requerido(cabecera, "#", documento.ruta());
         String fuente = requerido(cabecera, "fuente", documento.ruta());
@@ -128,6 +127,10 @@ public class LectorDeCorpus implements Corpus {
                     nota, texto, url.startsWith("http") ? url : null, laboral));
         }
         return articulos;
+    }
+
+    private static String texto(Documento documento) {
+        return new String(documento.contenido(), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     private static Map<String, String> campos(List<String> lineas, String ruta) {
