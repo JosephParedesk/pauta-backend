@@ -1,5 +1,6 @@
 package co.pauta.consultas;
 
+import co.pauta.consultas.application.Respuestas.Respuesta;
 import co.pauta.consultas.application.Trozo;
 import co.pauta.consultas.domain.Coleccion;
 import co.pauta.consultas.domain.Fragmentador;
@@ -95,10 +96,12 @@ class JdbcIntegracionTest {
         String clave = UUID.randomUUID().toString();
         List<Trozo> trozos = List.of(new Trozo.Texto("Son quince días "), new Trozo.Cita(2, "quince (15) días hábiles"));
 
-        respuestas.guardar(Coleccion.NORMAS, clave, trozos);
-        respuestas.guardar(Coleccion.NORMAS, clave, List.of(new Trozo.Texto("otra")));
+        Respuesta r = new Respuesta(List.of("cst-186#0", "trigal-12#0", "cst-187#0"), trozos);
 
-        assertThat(respuestas.buscar(Coleccion.NORMAS, clave)).contains(trozos);
+        respuestas.guardar(Coleccion.NORMAS, clave, r);
+        respuestas.guardar(Coleccion.NORMAS, clave, new Respuesta(List.of("x#0"), List.of(new Trozo.Texto("otra"))));
+
+        assertThat(respuestas.buscar(Coleccion.NORMAS, clave)).contains(r);
         assertThat(respuestas.buscar(Coleccion.REGLAMENTO, clave)).isEmpty();
     }
 }

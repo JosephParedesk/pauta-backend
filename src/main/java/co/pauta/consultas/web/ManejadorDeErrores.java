@@ -2,6 +2,7 @@ package co.pauta.consultas.web;
 
 import co.pauta.consultas.application.PreguntaNoValida;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,6 +25,7 @@ public class ManejadorDeErrores {
     }
 
     private static ResponseEntity<Map<String, Object>> error(String mensaje) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("mensaje", mensaje, "reintentable", false));
+        // Tipo fijo: el cliente del SSE pide text/event-stream y sin esto Spring no sabría escribir el JSON.
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(Map.of("mensaje", mensaje, "reintentable", false));
     }
 }

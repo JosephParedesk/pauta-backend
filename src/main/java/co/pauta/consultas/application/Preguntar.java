@@ -1,7 +1,10 @@
 package co.pauta.consultas.application;
 
 import co.pauta.consultas.domain.Coleccion;
+import co.pauta.consultas.application.Respuestas.Respuesta;
 import co.pauta.consultas.domain.Fragmento;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -9,11 +12,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Responde una pregunta: busca las fuentes, y si no está en el caché y queda cupo, la IA redacta citándolas. */
+/** Responde una pregunta: si está en el caché la reproduce con sus fuentes; si no, busca y, si queda cupo, la IA redacta citándolas. */
 public class Preguntar {
 
     static final int MAX_CARACTERES = 500;
     static final String SIN_IA = "La respuesta redactada se activa cuando la IA esté configurada. Mientras tanto, estos son los artículos relevantes.";
+    static final String SIN_FUENTES = "No encontré artículos relacionados con la pregunta en los documentos cargados.";
+    private static final Logger log = LoggerFactory.getLogger(Preguntar.class);
 
     private final Buscador buscador;
     private final Respuestas respuestas;
@@ -59,16 +64,28 @@ public class Preguntar {
     public void responder(String pregunta, Coleccion c, String visitante, Salida s) {
         validar(pregunta, c);
         try {
-            List<Fragmento> fuentes = buscador.buscar(pregunta, c);
-            s.fuentes(fuentes);
-
             String clave = normalizar(pregunta);
-            Optional<List<Trozo>> guardada = respuestas.buscar(c, clave);
+            Optional<Respuesta> guardada = respuestas.buscar(c, clave);
             if (guardada.isPresent()) {
-                guardada.get().forEach(s::trozo);
-                s.fin(true, limites.restantes(visitante));
+                // Las citas apuntan a posiciones en las fuentes con que se redactó: se reproducen esas, no una búsqueda nueva.
+                List<String> ids = guardada.get().fuentes();
+                List<Fragmento> originales = buscador.cargar(ids);
+                if (!ids.isEmpty() && originales.size() == ids.size()) {
+                    s.fuentes(originales);
+                    guardada.get().trozos().forEach(s::trozo);
+                    s.fin(true, limites.restantes(visitante));
+                    return;
+                }
+                // Alguna fuente ya no existe (el corpus cambió): se redacta de nuevo.
+            }
+
+            List<Fragmento> fuentes = buscador.buscar(pregunta, c);
+            if (fuentes.isEmpty()) {
+                s.aviso("sin-fuentes", SIN_FUENTES);
+                s.fin(false, limites.restantes(visitante));
                 return;
             }
+            s.fuentes(fuentes);
             if (!redactor.disponible()) {
                 s.aviso("sin-ia", SIN_IA);
                 s.fin(false, limites.restantes(visitante));
@@ -93,7 +110,12 @@ public class Preguntar {
                 s.error(e.getMessage(), e.reintentable());
                 return;
             }
-            respuestas.guardar(c, clave, trozos);
+            try {
+                respuestas.guardar(c, clave, new Respuesta(fuentes.stream().map(Fragmento::id).toList(), trozos));
+            } catch (RuntimeException e) {
+                // El visitante ya tiene su respuesta completa; solo se pierde el caché.
+                log.warn("No se pudo guardar la respuesta en el caché: {}", e.getMessage());
+            }
             s.fin(false, limites.restantes(visitante));
         } catch (ClienteDesconectado e) {
             // Nadie recibe el resto: no se guarda una respuesta a medias. El cupo no se devuelve: la IA ya cobró.

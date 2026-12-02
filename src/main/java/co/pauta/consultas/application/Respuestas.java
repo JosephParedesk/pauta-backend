@@ -7,8 +7,16 @@ import java.util.Optional;
 
 /** Respuestas ya generadas, por colección y clave de la pregunta. */
 public interface Respuestas {
-    Optional<List<Trozo>> buscar(Coleccion c, String clave);
+
+    /**
+     * {@code fuentes}: ids de los fragmentos enviados a la IA, en orden; las citas ({@link Trozo.Cita#fuente()}) son
+     * posiciones en esta lista, así que se reproducen con estas fuentes y no con una búsqueda nueva.
+     */
+    record Respuesta(List<String> fuentes, List<Trozo> trozos) {
+    }
+
+    Optional<Respuesta> buscar(Coleccion c, String clave);
 
     /** Si ya hay una respuesta con esa clave, la conserva. */
-    void guardar(Coleccion c, String clave, List<Trozo> trozos);
+    void guardar(Coleccion c, String clave, Respuesta r);
 }

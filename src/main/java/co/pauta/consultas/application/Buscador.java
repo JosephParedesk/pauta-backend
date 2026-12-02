@@ -38,4 +38,9 @@ public class Buscador {
         List<String> porPalabras = fragmentos.porPalabras(pregunta, c, CANDIDATOS);
         return fragmentos.cargar(Fusion.rrf(List.of(porSignificado, porPalabras), K, LIMITE));
     }
+
+    /** Los fragmentos en el orden de {@code ids}; omite los que ya no existen. */
+    public List<Fragmento> cargar(List<String> ids) {
+        return fragmentos.cargar(ids);
+    }
 }

@@ -8,6 +8,7 @@ import co.pauta.consultas.application.Preguntar;
 import co.pauta.consultas.application.RedaccionFallida;
 import co.pauta.consultas.application.Redactor;
 import co.pauta.consultas.application.Respuestas;
+import co.pauta.consultas.application.Respuestas.Respuesta;
 import co.pauta.consultas.application.Salida;
 import co.pauta.consultas.application.Trozo;
 import co.pauta.consultas.domain.Articulo;
@@ -58,6 +59,7 @@ class PreguntaApiTest {
     @Autowired RedactorDePrueba redactor;
     @Autowired Limites limites;
     @Autowired Preguntar preguntar;
+    @Autowired FragmentosDePrueba fragmentos;
 
     String ip;
 
@@ -65,6 +67,9 @@ class PreguntaApiTest {
     void limpiar() {
         respuestas.guardadas.clear();
         respuestas.vecesGuardar = 0;
+        respuestas.fallarGuardar = false;
+        fragmentos.orden = List.of("trigal-12#0", "cst-186#0");
+        fragmentos.borrados = List.of();
         redactor.disponible = true;
         redactor.llamadas = 0;
         redactor.fallar = false;
@@ -159,6 +164,61 @@ class PreguntaApiTest {
     }
 
     @Test
+    void cacheReproduceLasFuentesConQueSeRedacto() throws Exception {
+        preguntar("¿Cuántos días de vacaciones me dan?");
+        fragmentos.orden = List.of("cst-186#0", "trigal-12#0", "cst-187#0");
+
+        String segunda = preguntar("cuantos dias de vacaciones me dan");
+
+        assertThat(redactor.llamadas).isEqualTo(1);
+        assertThat(ids(segunda)).containsExactly("trigal-12#0", "cst-186#0");
+        assertThat(segunda).contains("{\"guardada\":true,\"restantes\":9}");
+    }
+
+    @Test
+    void cacheConFuentesQueYaNoExistenVuelveARedactar() throws Exception {
+        respuestas.guardar(Coleccion.REGLAMENTO, Preguntar.normalizar("¿Cuántos días de vacaciones me dan?"),
+                new Respuesta(List.of("borrado-1#0", "trigal-12#0"), List.of(new Trozo.Cita(0, "viejo"))));
+        fragmentos.borrados = List.of("borrado-1#0");
+
+        String cuerpo = preguntar("¿Cuántos días de vacaciones me dan?");
+
+        assertThat(redactor.llamadas).isEqualTo(1);
+        assertThat(ids(cuerpo)).containsExactly("trigal-12#0", "cst-186#0");
+        assertThat(cuerpo).doesNotContain("viejo");
+    }
+
+    @Test
+    void sinFuentesNoLlamaALaIA() throws Exception {
+        fragmentos.orden = List.of();
+
+        String cuerpo = preguntar("¿Cuántos días de vacaciones me dan?");
+
+        assertThat(eventos(cuerpo)).containsExactly("aviso", "fin");
+        assertThat(cuerpo).contains("{\"tipo\":\"sin-fuentes\",\"mensaje\":\"No encontré artículos relacionados con la pregunta en los documentos cargados.\"}",
+                "{\"guardada\":false,\"restantes\":10}");
+        assertThat(redactor.llamadas).isZero();
+    }
+
+    @Test
+    void siFallaGuardarIgualTermina() throws Exception {
+        respuestas.fallarGuardar = true;
+
+        String cuerpo = preguntar("¿Cuántos días de vacaciones me dan?");
+
+        assertThat(eventos(cuerpo)).containsExactly("fuentes", "texto", "cita", "fin");
+        assertThat(cuerpo).contains("{\"guardada\":false,\"restantes\":9}");
+    }
+
+    @Test
+    void error400EsJsonAunquePidanEventStream() throws Exception {
+        mvc.perform(post("/api/preguntas").accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pregunta\":\"   \",\"coleccion\":\"NORMAS\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("Escribe una pregunta."));
+    }
+
+    @Test
     void preguntaVaciaOLarga400() throws Exception {
         mvc.perform(post("/api/preguntas").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"pregunta\":\"   \",\"coleccion\":\"NORMAS\"}"))
@@ -197,6 +257,15 @@ class PreguntaApiTest {
                 .getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
+    private static List<String> ids(String cuerpo) {
+        List<String> ids = new ArrayList<>();
+        Matcher m = Pattern.compile("\"n\":\\d+,\"id\":\"([^\"]+)\"").matcher(cuerpo);
+        while (m.find()) {
+            ids.add(m.group(1));
+        }
+        return ids;
+    }
+
     private static List<String> eventos(String cuerpo) {
         List<String> nombres = new ArrayList<>();
         Matcher m = Pattern.compile("^event:(.+)$", Pattern.MULTILINE).matcher(cuerpo);
@@ -224,24 +293,34 @@ class PreguntaApiTest {
         }
 
         @Bean
-        Preguntar preguntar(RespuestasEnMemoria respuestas, RedactorDePrueba redactor, Limites limites) {
+        FragmentosDePrueba fragmentos() {
+            return new FragmentosDePrueba();
+        }
+
+        @Bean
+        Preguntar preguntar(RespuestasEnMemoria respuestas, RedactorDePrueba redactor, Limites limites,
+                            FragmentosDePrueba fragmentos) {
             EmbeddingsDePrueba embeddings = new EmbeddingsDePrueba();
             embeddings.disponible = false;
-            return new Preguntar(new Buscador(new FragmentosDePrueba(), embeddings), respuestas, redactor, limites);
+            return new Preguntar(new Buscador(fragmentos, embeddings), respuestas, redactor, limites);
         }
     }
 
     static class RespuestasEnMemoria implements Respuestas {
-        final Map<String, List<Trozo>> guardadas = new HashMap<>();
+        final Map<String, Respuesta> guardadas = new HashMap<>();
         int vecesGuardar;
+        boolean fallarGuardar;
 
-        public Optional<List<Trozo>> buscar(Coleccion c, String clave) {
+        public Optional<Respuesta> buscar(Coleccion c, String clave) {
             return Optional.ofNullable(guardadas.get(c + "|" + clave));
         }
 
-        public void guardar(Coleccion c, String clave, List<Trozo> trozos) {
+        public void guardar(Coleccion c, String clave, Respuesta r) {
             vecesGuardar++;
-            guardadas.putIfAbsent(c + "|" + clave, List.copyOf(trozos));
+            if (fallarGuardar) {
+                throw new IllegalStateException("la base no responde");
+            }
+            guardadas.putIfAbsent(c + "|" + clave, r);
         }
     }
 
@@ -265,6 +344,9 @@ class PreguntaApiTest {
     }
 
     static class FragmentosDePrueba implements Fragmentos {
+        List<String> orden = List.of();
+        List<String> borrados = List.of();
+
         public Optional<String> huella() { return Optional.empty(); }
 
         public void reemplazar(List<Fragmento> fs, List<float[]> vectores, String huella) { }
@@ -272,11 +354,11 @@ class PreguntaApiTest {
         public List<String> porSignificado(float[] v, Coleccion c, int n) { return List.of(); }
 
         public List<String> porPalabras(String pregunta, Coleccion c, int n) {
-            return List.of("trigal-12#0", "cst-186#0");
+            return orden;
         }
 
         public List<Fragmento> cargar(List<String> ids) {
-            return ids.stream().map(id -> {
+            return ids.stream().filter(id -> !borrados.contains(id)).map(id -> {
                 String art = id.substring(0, id.indexOf('#'));
                 Articulo a = new Articulo(art, Coleccion.REGLAMENTO, "Norma", "12", "Vacaciones", null,
                         "Texto completo de " + art, null, true);
