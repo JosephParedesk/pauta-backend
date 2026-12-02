@@ -40,7 +40,8 @@ public class JdbcRespuestas implements Respuestas {
             case Trozo.Cita x -> Map.<String, Object>of("fuente", x.fuente(), "citado", Objects.toString(x.citado(), ""));
         }).toList();
         try {
-            jdbc.update("insert into respuestas (coleccion, clave, fuentes, trozos) values (?, ?, ?, ?::jsonb) on conflict do nothing",
+            jdbc.update("insert into respuestas (coleccion, clave, fuentes, trozos) values (?, ?, ?, ?::jsonb) "
+                            + "on conflict (coleccion, clave) do update set fuentes = excluded.fuentes, trozos = excluded.trozos",
                     c.name(), clave, r.fuentes().toArray(String[]::new), json.writeValueAsString(filas));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);

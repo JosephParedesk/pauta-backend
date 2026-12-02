@@ -17,6 +17,6 @@ public interface Respuestas {
 
     Optional<Respuesta> buscar(Coleccion c, String clave);
 
-    /** Si ya hay una respuesta con esa clave, la conserva. */
+    /** Si ya hay una respuesta con esa clave, la reemplaza (la vieja pudo quedar con fuentes que ya no existen). */
     void guardar(Coleccion c, String clave, Respuesta r);
 }

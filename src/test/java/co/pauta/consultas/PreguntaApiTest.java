@@ -186,6 +186,11 @@ class PreguntaApiTest {
         assertThat(redactor.llamadas).isEqualTo(1);
         assertThat(ids(cuerpo)).containsExactly("trigal-12#0", "cst-186#0");
         assertThat(cuerpo).doesNotContain("viejo");
+
+        String otraVez = preguntar("¿Cuántos días de vacaciones me dan?");
+
+        assertThat(redactor.llamadas).isEqualTo(1);
+        assertThat(otraVez).contains("\"guardada\":true");
     }
 
     @Test
@@ -320,7 +325,7 @@ class PreguntaApiTest {
             if (fallarGuardar) {
                 throw new IllegalStateException("la base no responde");
             }
-            guardadas.putIfAbsent(c + "|" + clave, r);
+            guardadas.put(c + "|" + clave, r);
         }
     }
 

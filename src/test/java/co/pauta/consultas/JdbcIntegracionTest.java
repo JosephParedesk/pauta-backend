@@ -91,7 +91,7 @@ class JdbcIntegracionTest {
     }
 
     @Test
-    void guardarDosVecesNoFalla() {
+    void guardarDosVecesReemplaza() {
         JdbcRespuestas respuestas = new JdbcRespuestas(jdbc);
         String clave = UUID.randomUUID().toString();
         List<Trozo> trozos = List.of(new Trozo.Texto("Son quince días "), new Trozo.Cita(2, "quince (15) días hábiles"));
@@ -99,9 +99,12 @@ class JdbcIntegracionTest {
         Respuesta r = new Respuesta(List.of("cst-186#0", "trigal-12#0", "cst-187#0"), trozos);
 
         respuestas.guardar(Coleccion.NORMAS, clave, r);
-        respuestas.guardar(Coleccion.NORMAS, clave, new Respuesta(List.of("x#0"), List.of(new Trozo.Texto("otra"))));
-
         assertThat(respuestas.buscar(Coleccion.NORMAS, clave)).contains(r);
+
+        Respuesta nueva = new Respuesta(List.of("x#0"), List.of(new Trozo.Texto("otra")));
+        respuestas.guardar(Coleccion.NORMAS, clave, nueva);
+
+        assertThat(respuestas.buscar(Coleccion.NORMAS, clave)).contains(nueva);
         assertThat(respuestas.buscar(Coleccion.REGLAMENTO, clave)).isEmpty();
     }
 }
