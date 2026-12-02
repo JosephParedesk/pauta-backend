@@ -5,6 +5,8 @@ import co.pauta.consultas.application.CargaDelCorpus;
 import co.pauta.consultas.application.Corpus;
 import co.pauta.consultas.application.Embeddings;
 import co.pauta.consultas.application.Fragmentos;
+import co.pauta.consultas.application.Limites;
+import co.pauta.consultas.application.Preguntar;
 import co.pauta.consultas.application.RedaccionFallida;
 import co.pauta.consultas.application.Redactor;
 import co.pauta.consultas.application.Respuestas;
@@ -19,6 +21,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -65,6 +68,16 @@ public class PautaConfig {
             };
         }
         return new RedactorClaude(AnthropicOkHttpClient.builder().apiKey(clave).build(), modelo);
+    }
+
+    @Bean
+    Limites limites(@Value("${pauta.por-visitante}") int porVisitante, @Value("${pauta.por-dia}") int porDia) {
+        return new Limites(porVisitante, porDia, Clock.systemUTC());
+    }
+
+    @Bean
+    Preguntar preguntar(Buscador buscador, Respuestas respuestas, Redactor redactor, Limites limites) {
+        return new Preguntar(buscador, respuestas, redactor, limites);
     }
 
     @Bean
