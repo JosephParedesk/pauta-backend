@@ -11,6 +11,7 @@ class EmbeddingsDePrueba implements Embeddings {
 
     boolean disponible = true;
     boolean fallarPregunta;
+    boolean fallarPasajes;
     int pasajesEmbebidos;
     int llamadasAPasajes;
 
@@ -22,6 +23,9 @@ class EmbeddingsDePrueba implements Embeddings {
     @Override
     public List<float[]> pasajes(List<String> textos) {
         llamadasAPasajes++;
+        if (fallarPasajes) {
+            throw new IllegalStateException("Voyage respondió HTTP 429 (intento 5)");
+        }
         pasajesEmbebidos += textos.size();
         return textos.stream().map(EmbeddingsDePrueba::vector).toList();
     }

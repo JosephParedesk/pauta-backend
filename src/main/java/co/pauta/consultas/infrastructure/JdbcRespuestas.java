@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Respuestas guardadas como jsonb: {@code [{"texto":"..."},{"fuente":2,"citado":"..."}]}. */
@@ -32,8 +33,8 @@ public class JdbcRespuestas implements Respuestas {
     @Override
     public void guardar(Coleccion c, String clave, List<Trozo> trozos) {
         List<Map<String, Object>> filas = trozos.stream().map(t -> switch (t) {
-            case Trozo.Texto x -> Map.<String, Object>of("texto", x.texto());
-            case Trozo.Cita x -> Map.<String, Object>of("fuente", x.fuente(), "citado", x.citado());
+            case Trozo.Texto x -> Map.<String, Object>of("texto", Objects.toString(x.texto(), ""));
+            case Trozo.Cita x -> Map.<String, Object>of("fuente", x.fuente(), "citado", Objects.toString(x.citado(), ""));
         }).toList();
         try {
             jdbc.update("insert into respuestas (coleccion, clave, trozos) values (?, ?, ?::jsonb) on conflict do nothing",

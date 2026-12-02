@@ -123,6 +123,18 @@ class CargaDelCorpusTest {
     }
 
     @Test
+    void siVoyageFallaAlCargarGuardaSinVectoresYReintentaEnElProximoArranque() {
+        embeddings.fallarPasajes = true;
+
+        carga.cargar();
+
+        assertThat(fragmentos.reemplazos).isEqualTo(1);
+        assertThat(fragmentos.vectores).isNull();
+        assertThat(fragmentos.huella).isEqualTo("h1:sin-embeddings");
+        assertThat(fragmentos.fs).isNotEmpty();
+    }
+
+    @Test
     void buscadorFusionaAmbasListas() {
         fragmentos.porSignificado = List.of("a", "b", "c");
         fragmentos.porPalabras = List.of("c", "d");

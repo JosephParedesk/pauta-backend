@@ -33,9 +33,16 @@ public class CargaDelCorpus {
         }
         long inicio = System.nanoTime();
         List<Fragmento> fs = corpus.leer().stream().flatMap(a -> Fragmentador.partir(a).stream()).toList();
-        List<float[]> vectores = embeddings.disponible()
-                ? embeddings.pasajes(fs.stream().map(Fragmento::texto).toList())
-                : null;
+        List<float[]> vectores = null;
+        if (embeddings.disponible()) {
+            try {
+                vectores = embeddings.pasajes(fs.stream().map(Fragmento::texto).toList());
+            } catch (RuntimeException e) {
+                // Arrancar igual, solo con palabras; esta huella no coincidirá y el próximo arranque reintenta.
+                log.warn("Voyage falló al embeber el corpus, cargo sin vectores: {}", e.getMessage());
+                huella = corpus.huella() + ":sin-embeddings";
+            }
+        }
         fragmentos.reemplazar(fs, vectores, huella);
         log.info("Corpus cargado: {} fragmentos en {} ms ({})", fs.size(), (System.nanoTime() - inicio) / 1_000_000, huella);
     }
