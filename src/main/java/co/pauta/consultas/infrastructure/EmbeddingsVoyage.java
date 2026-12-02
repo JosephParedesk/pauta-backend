@@ -12,8 +12,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongConsumer;
@@ -27,9 +27,10 @@ public class EmbeddingsVoyage implements Embeddings {
     static final int MAX_CARACTERES = 32_000;
     static final int MAX_INTENTOS = 5;
     static final long ESPERA_POR_DEFECTO_MS = 20_000;
+    static final long MAX_ESPERA_MS = 120_000;
 
     private final ObjectMapper json = new ObjectMapper();
-    private final HttpClient http = HttpClient.newHttpClient();
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final String urlBase;
     private final String llave;
     private final String modelo;
@@ -95,13 +96,14 @@ public class EmbeddingsVoyage implements Embeddings {
         HttpRequest peticion = HttpRequest.newBuilder(URI.create(urlBase + "/v1/embeddings"))
                 .header("Authorization", "Bearer " + llave)
                 .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(45))
                 .POST(HttpRequest.BodyPublishers.ofString(cuerpo))
                 .build();
         for (int intento = 1; ; intento++) {
             HttpResponse<String> respuesta = enviar(peticion);
             int estado = respuesta.statusCode();
             if (estado / 100 == 2) {
-                return leer(respuesta.body());
+                return leer(respuesta.body(), textos.size());
             }
             if (estado == 429 && intento < MAX_INTENTOS) {
                 dormir.accept(esperaMs(respuesta));
@@ -124,35 +126,50 @@ public class EmbeddingsVoyage implements Embeddings {
     }
 
     private static long esperaMs(HttpResponse<String> respuesta) {
-        return respuesta.headers().firstValue("Retry-After").map(v -> {
+        long ms = respuesta.headers().firstValue("Retry-After").map(v -> {
             try {
                 return Long.parseLong(v.trim()) * 1000;
             } catch (NumberFormatException e) {
                 return ESPERA_POR_DEFECTO_MS;
             }
         }).orElse(ESPERA_POR_DEFECTO_MS);
+        return Math.max(0, Math.min(ms, MAX_ESPERA_MS));
     }
 
-    private List<float[]> leer(String cuerpo) {
+    private List<float[]> leer(String cuerpo, int esperados) {
+        JsonNode datos;
         try {
-            List<JsonNode> datos = new ArrayList<>();
-            json.readTree(cuerpo).get("data").forEach(datos::add);
-            datos.sort(Comparator.comparingInt(d -> d.get("index").asInt()));
-            List<float[]> vectores = new ArrayList<>(datos.size());
-            for (JsonNode dato : datos) {
-                JsonNode numeros = dato.get("embedding");
-                float[] v = new float[numeros.size()];
-                for (int i = 0; i < v.length; i++) {
-                    v[i] = (float) numeros.get(i).asDouble();
-                }
-                vectores.add(v);
-            }
-            return vectores;
-        } catch (IOException | NullPointerException e) {
-            throw new IllegalStateException("Respuesta de Voyage con formato inesperado", e);
+            datos = json.readTree(cuerpo).get("data");
+        } catch (IOException e) {
+            throw formatoInesperado();
         }
+        if (datos == null || !datos.isArray() || datos.size() != esperados) {
+            throw formatoInesperado();
+        }
+        float[][] vectores = new float[esperados][];
+        for (JsonNode dato : datos) {
+            JsonNode indice = dato.get("index");
+            JsonNode numeros = dato.get("embedding");
+            if (indice == null || !indice.isInt() || indice.asInt() < 0 || indice.asInt() >= esperados
+                    || vectores[indice.asInt()] != null
+                    || numeros == null || !numeros.isArray() || numeros.size() != DIMENSION) {
+                throw formatoInesperado();
+            }
+            float[] v = new float[DIMENSION];
+            for (int i = 0; i < DIMENSION; i++) {
+                if (!numeros.get(i).isNumber()) {
+                    throw formatoInesperado();
+                }
+                v[i] = (float) numeros.get(i).asDouble();
+            }
+            vectores[indice.asInt()] = v;
+        }
+        return List.of(vectores);
     }
 
+    private static IllegalStateException formatoInesperado() {
+        return new IllegalStateException("Respuesta de Voyage con formato inesperado");
+    }
     private static void dormirDeVerdad(long ms) {
         try {
             Thread.sleep(ms);

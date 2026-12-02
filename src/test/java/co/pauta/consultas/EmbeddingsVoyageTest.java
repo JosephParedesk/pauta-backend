@@ -29,6 +29,9 @@ class EmbeddingsVoyageTest {
     final List<Long> esperas = new ArrayList<>();
     final AtomicInteger fallos429 = new AtomicInteger();
     volatile int estadoError = 0;
+    volatile boolean respuestaCorta = false;
+    volatile boolean datosVacios = false;
+    volatile String retryAfter = null;
     HttpServer servidor;
     EmbeddingsVoyage voyage;
 
@@ -40,6 +43,9 @@ class EmbeddingsVoyageTest {
             cuerpos.add(cuerpo);
             autorizaciones.add(ex.getRequestHeaders().getFirst("Authorization"));
             if (fallos429.getAndDecrement() > 0) {
+                if (retryAfter != null) {
+                    ex.getResponseHeaders().add("Retry-After", retryAfter);
+                }
                 ex.sendResponseHeaders(429, -1);
                 ex.close();
                 return;
@@ -54,10 +60,10 @@ class EmbeddingsVoyageTest {
             // Responde en orden inverso para comprobar que se ordena por "index"; el vector es el número del texto.
             List<String> filas = new ArrayList<>();
             JsonNode entrada = cuerpo.get("input");
-            for (int i = entrada.size() - 1; i >= 0; i--) {
+            for (int i = entrada.size() - (respuestaCorta ? 2 : 1); i >= 0 && !datosVacios; i--) {
                 String t = entrada.get(i).asText();
                 String numero = t.matches("t\\d+") ? t.substring(1) : "0";
-                filas.add("{\"index\":" + i + ",\"embedding\":[" + numero + "]}");
+                filas.add("{\"index\":" + i + ",\"embedding\":[" + numero + ",0".repeat(1023) + "]}");
             }
             byte[] b = ("{\"data\":[" + String.join(",", filas) + "]}").getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/json");
@@ -138,6 +144,35 @@ class EmbeddingsVoyageTest {
         assertTrue(e.getMessage().contains("429"));
         assertEquals(5, cuerpos.size());
         assertEquals(4, esperas.size());
+    }
+
+    @Test
+    void respeta_el_retry_after() {
+        fallos429.set(1);
+        retryAfter = "3";
+
+        voyage.pregunta("hola");
+
+        assertEquals(List.of(3000L), esperas);
+    }
+
+    @Test
+    void una_respuesta_corta_falla_en_vez_de_desalinear() {
+        respuestaCorta = true;
+
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> voyage.pasajes(List.of("t1", "t2", "t3")));
+
+        assertTrue(e.getMessage().contains("formato inesperado"));
+    }
+
+    @Test
+    void una_respuesta_vacia_a_la_pregunta_falla_con_mensaje_claro() {
+        datosVacios = true;
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> voyage.pregunta("hola"));
+
+        assertTrue(e.getMessage().contains("formato inesperado"));
     }
 
     @Test
