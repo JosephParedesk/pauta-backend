@@ -22,6 +22,6 @@
   { "pregunta": "¿Cuál es el horario de los que trabajan en la bodega?", "coleccion": "REGLAMENTO", "esperados": ["trigal-8"] },
   { "pregunta": "¿Cuántos días a la semana puedo trabajar desde la casa?", "coleccion": "REGLAMENTO", "esperados": ["trigal-31"] },
   { "pregunta": "¿Cuánto va a ser el salario mínimo en 2027?", "coleccion": "NORMAS", "esperados": [] },
-  { "pregunta": "¿La empresa paga bono o prima extralegal en diciembre?", "coleccion": "REGLAMENTO", "esperados": [] },
+  { "pregunta": "¿La empresa les da parqueadero a los empleados que van en carro?", "coleccion": "REGLAMENTO", "esperados": [] },
   { "pregunta": "¿Cuál es la tarifa del impuesto predial en Bogotá?", "coleccion": "NORMAS", "esperados": [] }
 ]

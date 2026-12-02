@@ -34,10 +34,19 @@ import java.util.regex.Pattern;
 @Component
 public class LectorDeCorpus implements Corpus {
 
-    private static final String PATRON = "classpath:corpus/**/*.md";
+    private final String patron;
     private static final Pattern ENCABEZADO = Pattern.compile("Artículo (\\S+)(?: \\|(.*))?");
 
     private record Documento(String ruta, byte[] contenido) {
+    }
+
+    public LectorDeCorpus() {
+        this("classpath:corpus/**/*.md");
+    }
+
+    /** Para pruebas: cualquier patrón de recursos de Spring cuyas rutas contengan {@code corpus/}. */
+    public LectorDeCorpus(String patron) {
+        this.patron = patron;
     }
 
     @Override
@@ -62,6 +71,7 @@ public class LectorDeCorpus implements Corpus {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             for (Documento documento : documentos()) {
                 sha.update(documento.ruta().getBytes(StandardCharsets.UTF_8));
+                sha.update((byte) 0);
                 sha.update(texto(documento).getBytes(StandardCharsets.UTF_8));
             }
             return HexFormat.of().formatHex(sha.digest());
@@ -73,7 +83,7 @@ public class LectorDeCorpus implements Corpus {
     private List<Documento> documentos() {
         try {
             List<Documento> documentos = new ArrayList<>();
-            for (Resource recurso : new PathMatchingResourcePatternResolver().getResources(PATRON)) {
+            for (Resource recurso : new PathMatchingResourcePatternResolver().getResources(patron)) {
                 String url = recurso.getURL().toString();
                 try (InputStream entrada = recurso.getInputStream()) {
                     documentos.add(new Documento(url.substring(url.lastIndexOf("corpus/")), entrada.readAllBytes()));
@@ -81,7 +91,7 @@ public class LectorDeCorpus implements Corpus {
             }
             documentos.sort(Comparator.comparing(Documento::ruta));
             if (documentos.isEmpty()) {
-                throw new IllegalStateException("No hay documentos en " + PATRON);
+                throw new IllegalStateException("No hay documentos en " + patron);
             }
             return documentos;
         } catch (IOException e) {
@@ -96,7 +106,11 @@ public class LectorDeCorpus implements Corpus {
         String fuente = requerido(cabecera, "fuente", documento.ruta());
         String sigla = requerido(cabecera, "sigla", documento.ruta());
         Coleccion coleccion = Coleccion.valueOf(requerido(cabecera, "coleccion", documento.ruta()).toUpperCase(Locale.ROOT));
-        boolean laboral = "si".equals(requerido(cabecera, "laboral", documento.ruta()));
+        boolean laboral = switch (requerido(cabecera, "laboral", documento.ruta())) {
+            case "si" -> true;
+            case "no" -> false;
+            default -> throw new IllegalStateException("«laboral:» debe ser si o no en " + documento.ruta());
+        };
 
         List<Articulo> articulos = new ArrayList<>();
         for (int i = 1; i < bloques.length; i++) {

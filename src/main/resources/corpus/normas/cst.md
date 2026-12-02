@@ -346,11 +346,12 @@ El límite máximo de horas de trabajo previsto en el artículo 161 puede ser el
 
 ## Artículo 164 | Descanso en la tarde del sabado
 fuente: https://www.secretariasenado.gov.co/senado/basedoc/codigo_sustantivo_trabajo_pr005.html#164
-nota: Artículo modificado por el artículo 23 del Ley 50 de 1990.
+nota: Artículo modificado por el artículo 23 del Ley 50 de 1990. Para su interpretación se tienen en cuenta las modificaciones al artículo 161.
 Pueden repartirse las cuarenta y ocho (48) horas semanales de trabajo ampliando la jornada ordinaria hasta por dos (2) horas, por acuerdo entre las partes, pero con el fin exclusivo de permitir a los trabajadores el descanso durante todo el sábado. Esta ampliación no constituye trabajo suplementario o de horas extras.
 
 ## Artículo 165 | Trabajo por turnos
 fuente: https://www.secretariasenado.gov.co/senado/basedoc/codigo_sustantivo_trabajo_pr005.html#165
+nota: La referencia a 48 horas semanales debe entenderse, desde la Ley 2101 de 2021, como jornada laboral de 42 horas a la semana, con la aplicación gradual del artículo 3o. de esa ley (artículo 5o. de la Ley 2101 de 2021).
 Cuando la naturaleza de la labor no exija actividad continuada y se lleve a cabo por turnos de trabajadores, la duración de la jornada puede ampliarse en más de ocho (8) horas, o en más de cuarenta y ocho (48)* semanales, siempre que el promedio de las horas de trabajo calculado para un período que no exceda de tres (3) semanas, no pase de ocho (8) horas diarias ni de cuarenta y ocho (48) a la semana. Esta ampliación no constituye trabajo suplementario o de horas extras.
 
 ## Artículo 166 | Trabajo sin solucion de continuidad
