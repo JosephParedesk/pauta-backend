@@ -24,18 +24,6 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
-        <!-- onnxruntime 1.22+ falla al iniciar en Windows 11 24H2 (choca con el onnxruntime.dll del sistema). -->
-        <dependency>
-            <groupId>com.microsoft.onnxruntime</groupId>
-            <artifactId>onnxruntime</artifactId>
-            <version>1.20.0</version>
-        </dependency>
-        <!-- Embeddings locales: corre el modelo e5 en ONNX dentro del proceso. -->
-        <dependency>
-            <groupId>dev.langchain4j</groupId>
-            <artifactId>langchain4j-embeddings</artifactId>
-            <version>1.24.1-beta34</version>
-        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
